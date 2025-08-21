@@ -1,0 +1,10 @@
+node_modules/
+dist/
+*.log
+__pycache__/
+.terraform/
+*.tfstate*
+terraform.tfvars
+.terraform.lock.hcl
+.vscode/
+.idea/

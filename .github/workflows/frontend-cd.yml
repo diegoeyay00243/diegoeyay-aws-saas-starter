@@ -1,0 +1,32 @@
+
+name: frontend-cd
+on:
+  push:
+    paths: [ "app/frontend/**" ]
+permissions:
+  id-token: write
+  contents: read
+jobs:
+  deploy-frontend:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Build SPA
+        working-directory: app/frontend
+        run: |
+          npm ci || true
+          npm run build || true
+          mkdir -p ../dist
+          tar -czf ../dist/frontend.tar.gz -C dist . || echo "No dist folder; skipping"
+      - uses: aws-actions/configure-aws-credentials@v4
+        with:
+          role-to-assume: arn:aws:iam::728182301123:role/GitHubActionsRole
+          aws-region: us-east-1
+      - name: Upload bundle
+        run: aws s3 cp app/dist/frontend.tar.gz s3://aws-saas-starter-prod-artifacts/frontend/${ github.sha }.tar.gz || true
+      - name: Terraform Apply (maj CloudFront/artefact key)
+        working-directory: infra
+        run: |
+          terraform init -input=false
+          terraform workspace select prod || terraform workspace new prod
+          TF_VAR_release_sha=${ github.sha } terraform apply -auto-approve

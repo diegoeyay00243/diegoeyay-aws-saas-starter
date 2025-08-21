@@ -1,0 +1,1 @@
+Place ton front (React/Vite) ici. Le workflow packagera le dossier `dist/`.

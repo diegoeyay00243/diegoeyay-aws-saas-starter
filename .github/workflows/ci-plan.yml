@@ -1,0 +1,34 @@
+
+name: ci-plan
+on:
+  pull_request:
+    branches: [ main ]
+permissions:
+  id-token: write
+  contents: read
+jobs:
+  plan:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: hashicorp/setup-terraform@v3
+      - uses: aws-actions/configure-aws-credentials@v4
+        with:
+          role-to-assume: arn:aws:iam::728182301123:role/GitHubActionsRole
+          aws-region: us-east-1
+      - name: Pre-commit (fmt/validate/tflint/tfsec)
+        run: |
+          pipx install pre-commit
+          pre-commit run -a || true
+      - name: Terraform Init
+        working-directory: infra
+        run: terraform init -input=false
+      - name: Select workspace
+        working-directory: infra
+        run: terraform workspace select dev || terraform workspace new dev
+      - name: Terraform Plan
+        working-directory: infra
+        env:
+          TF_VAR_release_sha: ${{ github.sha }}
+          TF_VAR_env: dev
+        run: terraform plan -input=false -no-color

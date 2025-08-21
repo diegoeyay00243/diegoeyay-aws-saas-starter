@@ -1,0 +1,53 @@
+
+name: cd-apply
+on:
+  push:
+    branches: [ main ]
+permissions:
+  id-token: write
+  contents: read
+jobs:
+  build-and-apply:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Build API Lambda
+        working-directory: app/services/api
+        run: |
+          npm ci
+          npm test --if-present
+          mkdir -p ../../dist
+          zip -r ../../dist/api.zip . -x "node_modules/*"
+
+      - name: Build Worker Lambda
+        working-directory: app/services/workers
+        run: |
+          npm ci
+          npm test --if-present
+          mkdir -p ../../dist
+          zip -r ../../dist/worker.zip . -x "node_modules/*"
+
+      - uses: aws-actions/configure-aws-credentials@v4
+        with:
+          role-to-assume: arn:aws:iam::728182301123:role/GitHubActionsRole
+          aws-region: us-east-1
+
+      - name: Upload Lambda artefacts
+        run: |
+          aws s3 cp app/dist/api.zip s3://aws-saas-starter-prod-artifacts/lambdas/api/${ github.sha }.zip
+          aws s3 cp app/dist/worker.zip s3://aws-saas-starter-prod-artifacts/lambdas/worker/${ github.sha }.zip
+
+      - uses: hashicorp/setup-terraform@v3
+      - name: Terraform Init
+        working-directory: infra
+        run: terraform init -input=false
+      - name: Select workspace
+        working-directory: infra
+        run: terraform workspace select prod || terraform workspace new prod
+      - name: Terraform Apply
+        working-directory: infra
+        env:
+          TF_VAR_release_sha: ${{ github.sha }}
+          TF_VAR_env: prod
+        run: terraform apply -input=false -auto-approve
